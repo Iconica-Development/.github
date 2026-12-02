@@ -158,7 +158,7 @@ jobs:
         env:
           DATABASE_INSTANCES: "${{ steps.database_instances.outputs.json }}"
         run: |
-          INSTANCE_ID=$(jq -er '[.[] | select(.name == "qa-shared")] | if length == 1 then .[0].id else error("Expected exactly one managed database instance named qa-shared") end' <<< "$DATABASE_INSTANCES")
+          INSTANCE_ID=$(jq -er '[.[] | select(.name == "staging")] | if length == 1 then .[0].id else error("Expected exactly one managed database instance named staging") end' <<< "$DATABASE_INSTANCES")
           echo "id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
       - name: "[Scaleway] Get database endpoint"
         uses: "scaleway/action-scw@v0.0.3"
