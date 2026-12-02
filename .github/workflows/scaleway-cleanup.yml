@@ -34,8 +34,9 @@ jobs:
     runs-on: "ubuntu-latest"
     outputs:
       container_ids: "${{ steps.container_ids.outputs.ids }}"
-      database_instance_ids: "${{ steps.database_instance_ids.outputs.ids }}"
       shared_database_instance_id: "${{ steps.shared_database_instance_id.outputs.id }}"
+      database_names: "${{ steps.databases.outputs.database_names }}"
+      database_users: "${{ steps.databases.outputs.database_user_names }}"
       vpc_ids: "${{ steps.vpc_ids.outputs.ids }}"
     steps:
       # Containers
@@ -55,23 +56,7 @@ jobs:
           echo "ids=$IDS" >> $GITHUB_OUTPUT
 
       # Databases
-      - name: "[Scaleway] Get databases"
-        uses: "scaleway/action-scw@v0.0.3"
-        id: "databases"
-        with:
-          access-key: "${{ secrets.scaleway_access_key }}"
-          secret-key: "${{ secrets.scaleway_secret_key }}"
-          default-project-id: "${{ inputs.scaleway_project_id }}"
-          default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb instance list region=${{ inputs.scaleway_region }}"
-      - name: "[Scaleway] Determine databases to reap"
-        id: "database_instance_ids"
-        run: |
-          IDS=$(echo '${{ steps.databases.outputs.json }}' | jq -c '[.[] | select(.tags[] == "${{ inputs.reap_filter }}") | .id'])
-          echo "ids=$IDS" >> $GITHUB_OUTPUT
-
-      # The shared QA instance is intentionally not tagged as ephemeral and must
-      # never be deleted by this cleanup workflow.
+      # The staging database should always be assumed in use and must never be deleted by this cleanup workflow
       - name: "[Scaleway] Find shared QA database instance"
         uses: "scaleway/action-scw@v0.0.3"
         id: "shared_database_instances"
@@ -80,14 +65,48 @@ jobs:
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb instance list region=${{ inputs.scaleway_region }} project-id=${{ inputs.scaleway_project_id }} name=qa-shared"
+          args: "rdb instance list region=${{ inputs.scaleway_region }} project-id=${{ inputs.scaleway_project_id }} name=staging"
       - name: "[Scaleway] Resolve shared QA database instance"
         id: "shared_database_instance_id"
         env:
           DATABASE_INSTANCES: "${{ steps.shared_database_instances.outputs.json }}"
         run: |
-          INSTANCE_ID=$(jq -r '[.[] | select(.name == "qa-shared")][0].id // empty' <<< "$DATABASE_INSTANCES")
+          INSTANCE_ID=$(jq -r '[.[] | select(.name == "staging")][0].id // empty' <<< "$DATABASE_INSTANCES")
           echo "id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
+      
+      - name: "[Scaleway] Find databases"
+        uses: "scaleway/action-scw@v0.0.3"
+        id: "databases"
+        with:
+          access-key: "${{ secrets.scaleway_access_key }}"
+          secret-key: "${{ secrets.scaleway_secret_key }}"
+          default-project-id: "${{ inputs.scaleway_project_id }}"
+          default-organization-id: "${{ inputs.scaleway_organization_id }}"
+          args: "rdb database list region=${{ inputs.scaleway_region }} instance-id=${{ steps.shared_database_instance_id.outputs.id }}"
+      - name: "[Scaleway] Resolve database IDs"
+        id: "database_names"
+        env:
+          DATABASES: "${{ steps.databases.outputs.json }}"
+        run: |
+          DATABASE_NAMES=$(jq -r '[.[] | select(.name|startswith("${{ inputs.reap_filter }}"))][0].id // empty' <<< "$DATABASES")
+          echo "database_names=$DATABASE_NAMES" >> "$GITHUB_OUTPUT"
+      
+      - name: "[Scaleway] Find database users"
+        uses: "scaleway/action-scw@v0.0.3"
+        id: "database_users"
+        with:
+          access-key: "${{ secrets.scaleway_access_key }}"
+          secret-key: "${{ secrets.scaleway_secret_key }}"
+          default-project-id: "${{ inputs.scaleway_project_id }}"
+          default-organization-id: "${{ inputs.scaleway_organization_id }}"
+          args: "rdb user list region=${{ inputs.scaleway_region }} instance-id=${{ steps.shared_database_instance_id.outputs.id }}"
+      - name: "[Scaleway] Resolve database user names"
+        id: "database_user_names"
+        env:
+          DATABASES_USERS: "${{ steps.database_users.outputs.json }}"
+        run: |
+          DATABASE_USER_NAMES=$(jq -r '[.[] | select(.name|startswith("${{ inputs.reap_filter }}"))][0].id // empty' <<< "$DATABASE_USERS")
+          echo "database_user_names=$DATABASE_USER_NAMES" >> "$GITHUB_OUTPUT"
       
       # Networks
       - name: "[Scaleway] Get VPC's"
@@ -128,92 +147,45 @@ jobs:
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
           args: "container container delete region=${{ inputs.scaleway_region }} ${{ matrix.container_id }}"
 
-  reap-databases:
-    name: "Reap databases"
+  reap-pr-databases:
+    name: "Reap PR database from shared instance"
     needs: ["determine-reap", "reap-containers"]
-    if: "${{ always() && needs.determine-reap.outputs.database_instance_ids != '[]' }}"
+    if: "${{ always() && github.event.number != '' && needs.determine-reap.outputs.database_names != '' }}"
     runs-on: "ubuntu-latest"
     strategy:
       matrix:
-        database_instance_id: ${{ fromJson(needs.determine-reap.outputs.database_instance_ids) }}
+        database_name: ${{ fromJson(needs.determine-reap.outputs.database_names ) }}
     steps:
-      - name: "[Scaleway] Reap databases"
-        uses: "scaleway/action-scw@v0.0.3"
-        with:
-          access-key: "${{ secrets.scaleway_access_key }}"
-          secret-key: "${{ secrets.scaleway_secret_key }}"
-          default-project-id: "${{ inputs.scaleway_project_id }}"
-          default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb instance delete region=${{ inputs.scaleway_region }} ${{ matrix.database_instance_id }}"
-
-  reap-pr-database:
-    name: "Reap PR database from shared instance"
-    needs: ["determine-reap", "reap-containers"]
-    if: "${{ always() && github.event.number != '' && needs.determine-reap.outputs.shared_database_instance_id != '' }}"
-    runs-on: "ubuntu-latest"
-    steps:
-      - name: "[Scaleway] List databases on shared instance"
-        uses: "scaleway/action-scw@v0.0.3"
-        id: "databases"
-        with:
-          access-key: "${{ secrets.scaleway_access_key }}"
-          secret-key: "${{ secrets.scaleway_secret_key }}"
-          default-project-id: "${{ inputs.scaleway_project_id }}"
-          default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb database list region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }}"
-      - name: "[Scaleway] Check whether PR database exists"
-        id: "pr_database"
-        env:
-          DATABASES: "${{ steps.databases.outputs.json }}"
-          DATABASE_NAME: "qa-${{ github.event.number }}"
-        run: |
-          if jq -e --arg name "$DATABASE_NAME" '[.[] | select(.name == $name)] | length > 0' <<< "$DATABASES" >/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: "[Scaleway] Delete PR database"
         uses: "scaleway/action-scw@v0.0.3"
-        if: "${{ steps.pr_database.outputs.exists == 'true' }}"
         with:
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb database delete region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }} name=qa-${{ github.event.number }}"
-      - name: "[Scaleway] List users on shared instance"
-        uses: "scaleway/action-scw@v0.0.3"
-        id: "database_users"
-        with:
-          access-key: "${{ secrets.scaleway_access_key }}"
-          secret-key: "${{ secrets.scaleway_secret_key }}"
-          default-project-id: "${{ inputs.scaleway_project_id }}"
-          default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb user list region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }}"
-      - name: "[Scaleway] Check whether PR database user exists"
-        id: "pr_database_user"
-        env:
-          DATABASE_USERS: "${{ steps.database_users.outputs.json }}"
-          DATABASE_USER: "qa-${{ github.event.number }}"
-        run: |
-          if jq -e --arg name "$DATABASE_USER" '[.[] | select(.name == $name)] | length > 0' <<< "$DATABASE_USERS" >/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          args: "rdb database delete region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }} name=${{ matrix.database_name }}"
+  
+  reap-pr-database-users:
+    name: "Reap PR database users from shared instance"
+    needs: ["determine-reap", "reap-containers"]
+    if: "${{ always() && github.event.number != '' && needs.determine-reap.outputs.database_users != '' }}"
+    runs-on: "ubuntu-latest"
+    strategy:
+      matrix:
+        database_user: ${{ fromJson(needs.determine-reap.outputs.database_users ) }}
+    steps:
       - name: "[Scaleway] Delete PR database user"
         uses: "scaleway/action-scw@v0.0.3"
-        if: "${{ steps.pr_database_user.outputs.exists == 'true' }}"
         with:
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb user delete region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }} name=qa-${{ github.event.number }}"
+          args: "rdb user delete region=${{ inputs.scaleway_region }} instance-id=${{ needs.determine-reap.outputs.shared_database_instance_id }} name=${{ matrix.database_user }}"
   
   reap-vpcs:
     name: "Reap VPC's"
-    needs: ["determine-reap", "reap-containers", "reap-databases", "reap-pr-database"]
+    needs: ["determine-reap", "reap-containers", "reap-pr-databases", "reap-pr-database-users"]
     if: "${{ always() && needs.determine-reap.outputs.vpc_ids != '[]' }}"
     runs-on: "ubuntu-latest"
     strategy:
