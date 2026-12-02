@@ -24,6 +24,11 @@ on:
         description: "Whether the application needs a PostgreSQL database deployed (default=false)"
         required: false
         default: false
+      database_name:
+        type: "string"
+        description: "Name of the database to deploy (default=backend)"
+        required: false
+        default: "backend"
 
       container_context:
         type: "string"
@@ -203,7 +208,7 @@ jobs:
         if: "${{ inputs.deploy_database }}"
         env:
           DATABASES: "${{ steps.databases.outputs.json }}"
-          DATABASE_NAME: "qa-${{ github.event.number }}"
+          DATABASE_NAME: "qa-${{ github.event.number }}-${{ inputs.database_name }}"
         run: |
           if jq -e --arg name "$DATABASE_NAME" '[.[] | select(.name == $name)] | length > 0' <<< "$DATABASES" >/dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -218,7 +223,7 @@ jobs:
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb database create region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }}"
+          args: "rdb database create region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }}-${{ inputs.database_name }}"
       # Rotated on every run so the password never has to be persisted anywhere.
       - name: "Generate a password for the PR database user"
         id: "pr_database_password"
@@ -242,7 +247,7 @@ jobs:
         if: "${{ inputs.deploy_database }}"
         env:
           DATABASE_USERS: "${{ steps.database_users.outputs.json }}"
-          DATABASE_USER: "qa-${{ github.event.number }}"
+          DATABASE_USER: "qa-${{ github.event.number }}-${{ inputs.database_name }}"
         run: |
           if jq -e --arg name "$DATABASE_USER" '[.[] | select(.name == $name)] | length > 0' <<< "$DATABASE_USERS" >/dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -257,7 +262,7 @@ jobs:
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb user create region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }} generate-password=false password=${{ steps.pr_database_password.outputs.password }} is-admin=false"
+          args: "rdb user create region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }}-${{ inputs.database_name }} generate-password=false password=${{ steps.pr_database_password.outputs.password }} is-admin=false"
       - name: "[Scaleway] Rotate PR database user password"
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.pr_database_user.outputs.exists == 'true' }}"
@@ -266,7 +271,7 @@ jobs:
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb user update region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }} generate-password=false password=${{ steps.pr_database_password.outputs.password }}"
+          args: "rdb user update region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} name=qa-${{ github.event.number }}-${{ inputs.database_name }} generate-password=false password=${{ steps.pr_database_password.outputs.password }}"
       - name: "[Scaleway] Grant PR database user access to PR database"
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database }}"
@@ -275,7 +280,7 @@ jobs:
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
           default-organization-id: "${{ inputs.scaleway_organization_id }}"
-          args: "rdb privilege set region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} database-name=qa-${{ github.event.number }} user-name=qa-${{ github.event.number }} permission=all"
+          args: "rdb privilege set region=${{ inputs.scaleway_region }} instance-id=${{ steps.database_instance_id.outputs.id }} database-name=qa-${{ github.event.number }}-${{ inputs.database_name }} user-name=qa-${{ github.event.number }}-${{ inputs.database_name }} permission=all"
     
       # Container
       - name: "[Scaleway] Deploy container"
@@ -298,8 +303,8 @@ jobs:
               tags.1=pr-id=${{ github.event.number }}
               ${{ inputs.deploy_database && format('environment-variables.DATABASE_HOST={0}', steps.database_endpoint.outputs.host) || '' }}
               ${{ inputs.deploy_database && format('environment-variables.DATABASE_PORT={0}', steps.database_endpoint.outputs.port) || '' }}
-              ${{ inputs.deploy_database && format('environment-variables.DATABASE_NAME=qa-{0}', github.event.number) || '' }}
-              ${{ inputs.deploy_database && format('environment-variables.DATABASE_USER=qa-{0}', github.event.number) || '' }}
+              ${{ inputs.deploy_database && format('environment-variables.DATABASE_NAME=qa-{0}-{1}', github.event.number, inputs.database_name) || '' }}
+              ${{ inputs.deploy_database && format('environment-variables.DATABASE_USER=qa-{0}-{1}', github.event.number, inputs.database_name) || '' }}
               ${{ inputs.deploy_database && format('secret-environment-variables.DATABASE_PASSWORD={0}', steps.pr_database_password.outputs.password) || '' }}
               ${{ inputs.container_deployment_extra_arguments }}
               ${{ secrets.container_deployment_secret_arguments }}
