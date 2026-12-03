@@ -176,7 +176,7 @@ jobs:
         env:
           DATABASE_ENDPOINTS: "${{ steps.provisioned_database_endpoints.outputs.json }}"
         run: |
-          ENDPOINT=$(jq -cer '[.[] | select(.load_balancer != null)][0] // error("The shared QA database instance must have a public endpoint")' <<< "$DATABASE_ENDPOINTS")
+          ENDPOINT=$(jq -cer '[.[] | select(.private_network == null)][0] // error("The shared QA database instance must have a public endpoint")' <<< "$DATABASE_ENDPOINTS")
           echo "host=$(jq -r '.ip' <<< "$ENDPOINT")" >> "$GITHUB_OUTPUT"
           echo "port=$(jq -r '.port' <<< "$ENDPOINT")" >> "$GITHUB_OUTPUT"
       - name: "[Scaleway] Allow QA database connections"
