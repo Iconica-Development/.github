@@ -143,6 +143,7 @@ jobs:
         id: "database_instances"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -164,6 +165,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.database_instance_exists.outputs.exists == 'false' }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -183,6 +185,7 @@ jobs:
         id: "provisioned_database_instances"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -201,6 +204,7 @@ jobs:
         id: "database_endpoints"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -221,6 +225,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.database_endpoint_exists.outputs.exists == 'false' }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -231,6 +236,7 @@ jobs:
         id: "provisioned_database_endpoints"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -249,6 +255,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -259,6 +266,7 @@ jobs:
         id: "databases"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -280,6 +288,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.pr_database.outputs.exists != 'true' }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -298,6 +307,7 @@ jobs:
         id: "database_users"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -319,6 +329,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.pr_database_user.outputs.exists != 'true' }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -328,6 +339,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database && steps.pr_database_user.outputs.exists == 'true' }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -337,6 +349,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         if: "${{ inputs.deploy_database }}"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
@@ -348,6 +361,7 @@ jobs:
         uses: "scaleway/action-scw@v0.0.3"
         id: "container"
         with:
+          version: "v2.67.0"
           access-key: "${{ secrets.scaleway_access_key }}"
           secret-key: "${{ secrets.scaleway_secret_key }}"
           default-project-id: "${{ inputs.scaleway_project_id }}"
